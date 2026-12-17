@@ -1,6 +1,6 @@
 import * as pdfjs from "pdfjs-dist";
 import pdfWorker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-import mammoth from "mammoth/mammoth.browser";
+import mammoth from "mammoth";
 import type { GeminiImagePart } from "../workflows/amin";
 
 pdfjs.GlobalWorkerOptions.workerSrc = pdfWorker;
