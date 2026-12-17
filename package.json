@@ -13,7 +13,9 @@
     "@vitejs/plugin-react": "latest",
     "react": "latest",
     "react-dom": "latest",
-    "workflow": "latest"
+    "workflow": "latest",
+    "pdfjs-dist": "latest",
+    "mammoth": "latest"
   },
   "devDependencies": {
     "@types/node": "latest",
