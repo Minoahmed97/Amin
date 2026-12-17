@@ -25,7 +25,7 @@ export async function runGeminiTask(input: AminTaskInput): Promise<string> {
       try {
         const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`, {
           method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: input.prompt }] }], generationConfig: { temperature: 0.2 } }),
+          body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: input.prompt }, ...(input.images || []).map(image => ({ inlineData: { mimeType: image.mimeType, data: image.data } }))] }], generationConfig: { temperature: 0.2 } }),
         });
         if (!response.ok) { failures.push(`${model}:${response.status}`); continue; }
         const data = await response.json() as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
