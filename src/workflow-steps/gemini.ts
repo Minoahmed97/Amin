@@ -2,18 +2,23 @@ import type { AminTaskInput } from "../workflows/amin";
 
 function readKeys(primary: string | undefined, prefix: string): string[] {
   const values = (primary || "").split(/[\n,;]+/).map(v => v.trim()).filter(Boolean);
-  for (let i = 1; ; i++) { const value = process.env[`${prefix}_${i}`]; if (!value) break; values.push(value.trim()); }
-  return [...new Set(values)];
+  const numbered = Object.entries(process.env)
+    .filter(([name, value]) => new RegExp(`^${prefix}_[0-9]+$`).test(name) && Boolean(value?.trim()))
+    .sort(([a], [b]) => Number(a.slice(prefix.length + 1)) - Number(b.slice(prefix.length + 1)))
+    .map(([, value]) => value!.trim());
+  return [...new Set([...values, ...numbered])];
 }
 
 export async function runGeminiTask(input: AminTaskInput): Promise<string> {
   "use step";
   console.info("Amin workflow step started", { taskId: input.taskId, kind: input.kind });
-  const keys = input.vision
+  const vision = input.vision === true;
+  const keys = vision
     ? readKeys(process.env.GEMINI_VISION_KEYS, "GEMINI_VISION_KEY")
     : readKeys(process.env.GEMINI_GENERAL_KEYS, "GEMINI_GENERAL_KEY");
-  if (!keys.length) throw new Error(input.vision ? "لم تُضبط مفاتيح Gemini Vision على Vercel." : "لم تُضبط مفاتيح Gemini العامة على Vercel.");
-  const models = (process.env.GEMINI_MODELS || "gemini-2.5-flash,gemini-2.0-flash,gemini-2.5-flash-lite").split(",").map(v => v.trim()).filter(Boolean);
+  if (!keys.length) throw new Error(vision ? "لم تُضبط مفاتيح Gemini Vision على Vercel." : "لم تُضبط مفاتيح Gemini العامة على Vercel.");
+  const modelSetting = vision ? process.env.GEMINI_VISION_MODELS : process.env.GEMINI_GENERAL_MODELS;
+  const models = (modelSetting || process.env.GEMINI_MODELS || "gemini-2.5-flash,gemini-2.0-flash,gemini-2.5-flash-lite").split(",").map(v => v.trim()).filter(Boolean);
   const failures: string[] = [];
   for (const key of keys) {
     for (const model of models) {

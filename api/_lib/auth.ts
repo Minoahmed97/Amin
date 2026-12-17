@@ -20,5 +20,5 @@ export async function validSession(request: Request): Promise<boolean> {
   if (!payload || !signature || await sign(payload,secret) !== signature) return false;
   try { const decoded = atob(payload.replace(/-/g,"+").replace(/_/g,"/")); const data = JSON.parse(decoded) as {exp:number}; return data.exp > Math.floor(Date.now()/1000); } catch { return false; }
 }
-export function sessionCookie(token: string): string { return `${COOKIE}=${token}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${MAX_AGE}`; }
-export function clearSessionCookie(): string { return `${COOKIE}=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`; }
+export function sessionCookie(token: string, secure: boolean): string { return `${COOKIE}=${token}; HttpOnly; ${secure ? "Secure; " : ""}SameSite=Lax; Path=/; Max-Age=${MAX_AGE}`; }
+export function clearSessionCookie(secure: boolean): string { return `${COOKIE}=; HttpOnly; ${secure ? "Secure; " : ""}SameSite=Lax; Path=/; Max-Age=0`; }
