@@ -1,8 +1,9 @@
 import * as pdfjs from "pdfjs-dist";
+import pdfWorker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import mammoth from "mammoth/mammoth.browser";
 import type { GeminiImagePart } from "../workflows/amin";
 
-pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
+pdfjs.GlobalWorkerOptions.workerSrc = pdfWorker;
 
 function toBase64(buffer: ArrayBuffer): string {
   const bytes = new Uint8Array(buffer);
@@ -12,6 +13,7 @@ function toBase64(buffer: ArrayBuffer): string {
 }
 
 async function imageFromFile(file: File): Promise<GeminiImagePart> {
+  if (file.size > 20 * 1024 * 1024) throw new Error("حجم الصورة الأصلية يتجاوز 20 ميجابايت.");
   if (!["image/jpeg", "image/jpg", "image/png", "image/webp"].includes(file.type)) throw new Error("استخدم صورة JPG أو PNG أو WEBP.");
   const bitmap = await createImageBitmap(file);
   const scale = Math.min(1, 1800 / Math.max(bitmap.width, bitmap.height));
