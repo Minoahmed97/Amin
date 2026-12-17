@@ -17,7 +17,45 @@ export default function App(){
  async function logout(){await fetch("/api/auth",{method:"DELETE"});setAuthenticated(false);setPassword("");}
  async function saveLocal(kind:LocalRecord["kind"],title:string,data:unknown){await saveRecord({id:uid(),kind,title,data,updatedAt:Date.now()});await refreshRecords();}
  async function startTask(kind:TaskKind,prompt:string,vision=false){if(!prompt.trim())return;setBusy(true);setStatus("جارٍ تسجيل المهمة وبدء التنفيذ المتسلسل…");setResult("");const taskId=uid();const base={taskId,kind,prompt,vision};await saveRecord({id:taskId,kind:"task",title:`مهمة ${kind}`,data:{...base,status:"queued"},updatedAt:Date.now()});await refreshRecords();try{const response=await fetch("/api/tasks",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(base)});const data=await response.json();if(!response.ok)throw new Error(data.error||"تعذر بدء المهمة");setRunId(data.runId);await saveRecord({id:taskId,kind:"task",title:`مهمة ${kind}`,data:{...base,runId:data.runId,status:"running"},updatedAt:Date.now()});await refreshRecords();setStatus("بدأت المهمة في الخلفية. يمكنك مغادرة الصفحة والعودة لمتابعة حالتها.");await poll(data.runId,taskId);}catch(e){setStatus(e instanceof Error?e.message:"حدث خطأ أثناء بدء المهمة");setBusy(false);}}
- async function poll(id:string,taskId:string){for(let i=0;i<90;i++){await new Promise(r=>setTimeout(r,4000));const r=await fetch(`/api/tasks/${encodeURIComponent(id)}`);const d=await r.json();if(!r.ok)throw new Error(d.error||"تعذر متابعة المهمة");if(d.status==="completed"){const text=typeof d.result==="string"?d.result:JSON.stringify(d.result);setResult(text);setStatus("اكتملت المهمة.");await saveRecord({id:taskId,kind:"task",title:"مهمة مكتملة",data:{taskId,runId:id,status:"completed",result:text},updatedAt:Date.now()});await refreshRecords();navigator.serviceWorker?.controller?.postMessage({type:"TASK_COMPLETED",message:"اكتملت المهمة."});setBusy(false);return;}if(d.status==="failed"||d.status==="cancelled"){setStatus(`انتهت المهمة بالحالة: ${d.status}`);setBusy(false);return;}}setStatus("ما زالت المهمة قيد التنفيذ في الخلفية. عُد إلى التطبيق لمتابعة النتيجة.");setBusy(false);}
+ async function poll(id:string,taskId:string){
+  let retryDelay=3000;
+  let lastNetworkMessage="";
+  while(true){
+   await new Promise(r=>setTimeout(r,retryDelay));
+   try{
+    const response=await fetch(`/api/tasks/${encodeURIComponent(id)}`,{cache:"no-store",headers:{"Cache-Control":"no-cache"}});
+    if(response.status===401){setStatus("انتهت جلسة الدخول. سجّل الدخول مجدداً وستُستعاد متابعة المهمة من الجهاز.");setBusy(false);return;}
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok){
+     if(response.status>=500||response.status===429){throw new Error(data.error||"الخادم غير متاح مؤقتاً");}
+     throw new Error(data.error||"تعذر العثور على المهمة أو متابعة حالتها.");
+    }
+    retryDelay=4000;lastNetworkMessage="";
+    if(data.status==="completed"){
+     const text=typeof data.result==="string"?data.result:JSON.stringify(data.result);
+     setResult(text);setStatus("اكتملت المهمة.");
+     await saveRecord({id:taskId,kind:"task",title:"مهمة مكتملة",data:{taskId,runId:id,status:"completed",result:text},updatedAt:Date.now()});
+     await refreshRecords();
+     navigator.serviceWorker?.controller?.postMessage({type:"TASK_COMPLETED",message:"اكتملت المهمة."});
+     setBusy(false);return;
+    }
+    if(data.status==="failed"||data.status==="cancelled"){
+     const message=data.error||`انتهت المهمة بالحالة: ${data.status}`;
+     setStatus(message);
+     await saveRecord({id:taskId,kind:"task",title:"مهمة غير مكتملة",data:{taskId,runId:id,status:data.status,error:message},updatedAt:Date.now()});
+     await refreshRecords();setBusy(false);return;
+    }
+    await saveRecord({id:taskId,kind:"task",title:"مهمة قيد التنفيذ",data:{taskId,runId:id,status:"running",lastCheckedAt:Date.now()},updatedAt:Date.now()});
+    setStatus("المهمة مستمرة في الخلفية؛ ستظل المتابعة قائمة حتى وصول النتيجة.");
+   }catch(error){
+    const message=error instanceof Error?error.message:"انقطع الاتصال مؤقتاً";
+    if(message.includes("تعذر العثور على المهمة")||message.includes("غير موجود")){setStatus(message);setBusy(false);return;}
+    lastNetworkMessage=message;
+    setStatus("تعذر الاتصال مؤقتاً؛ لم تُحذف المهمة أو مدخلاتها. ستُعاد محاولة المتابعة تلقائياً.");
+    retryDelay=Math.min(Math.round(retryDelay*1.6),20000);
+   }
+  }
+ }
  async function loadCase(record:LocalRecord){const data=record.data as {facts?:string;requests?:string;result?:string};setFacts(data.facts||"");setRequests(data.requests||"");setResult(data.result||"");setPage("deconstruct");}
  async function addTemplate(e:React.ChangeEvent<HTMLInputElement>){const file=e.target.files?.[0];if(!file)return;const data=await file.arrayBuffer();await saveLocal("template",file.name,{name:file.name,type:file.type,size:file.size,bytes:Array.from(new Uint8Array(data))});e.target.value="";}
  async function enableNotifications(){if(!("Notification" in window)){setStatus("هذا المتصفح لا يدعم الإشعارات.");return;}const permission=await Notification.requestPermission();setStatus(permission==="granted"?"تم السماح بإشعارات المتصفح.":"لم يتم منح إذن الإشعارات.");}
