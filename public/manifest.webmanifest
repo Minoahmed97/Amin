@@ -1,0 +1,11 @@
+{
+  "name": "أمين — مساعد المحامي المصري",
+  "short_name": "أمين",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f4f6fa",
+  "theme_color": "#172b4d",
+  "icons": []
+}
