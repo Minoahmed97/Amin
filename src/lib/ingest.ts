@@ -41,8 +41,8 @@ export async function ingestFiles(files: File[]): Promise<{ text: string; images
         const content = await page.getTextContent();
         const pageText = content.items.map(item => "str" in item ? item.str : "").join(" ").trim();
         if (pageText.length > 30) { pages.push(`[صفحة ${pageNo}]\n${pageText}`); continue; }
-        if (++scannedPages > 6) throw new Error(`ملف PDF ${name} به أكثر من 6 صفحات مصورة؛ قسّمه إلى أجزاء أصغر.`);
-        const viewport = page.getViewport({ scale: 1.25 });
+        if (++scannedPages > 3) throw new Error(`ملف PDF ${name} به أكثر من 3 صفحات مصورة؛ قسّمه إلى أجزاء أصغر.`);
+        const viewport = page.getViewport({ scale: 1.0 });
         const canvas = document.createElement("canvas");
         canvas.width = Math.ceil(viewport.width); canvas.height = Math.ceil(viewport.height);
         const context = canvas.getContext("2d");
@@ -50,7 +50,7 @@ export async function ingestFiles(files: File[]): Promise<{ text: string; images
         await page.render({ canvasContext: context, viewport }).promise;
         const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(value => value ? resolve(value) : reject(new Error("تعذر تحويل صفحة PDF إلى صورة.")), "image/jpeg", 0.8));
         const data = toBase64(await blob.arrayBuffer());
-        if (data.length > 6 * 1024 * 1024) throw new Error(`الصفحة المصورة ${pageNo} كبيرة جداً.`);
+        if (data.length > 1_200_000) throw new Error(`الصفحة المصورة ${pageNo} كبيرة جداً.`);
         images.push({ mimeType: "image/jpeg", data });
         pages.push(`[الصفحة ${pageNo} مصورة ومرفقة لـ Gemini Vision]`);
         canvas.width = 0; canvas.height = 0;
@@ -62,6 +62,6 @@ export async function ingestFiles(files: File[]): Promise<{ text: string; images
       throw new Error(`نوع الملف غير مدعوم: ${name}. استخدم صورة أو PDF أو DOCX.`);
     }
   }
-  if (images.length > 12) throw new Error("الحد الأقصى 12 صورة أو صفحة PDF مصورة في المهمة الواحدة.");
+  if (images.length > 12) throw new Error("الحد الأقصى 3 صور أو صفحات PDF مصورة في المهمة الواحدة.");
   return { text: texts.join("\n\n"), images };
 }
