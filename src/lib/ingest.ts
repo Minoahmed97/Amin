@@ -12,10 +12,20 @@ function toBase64(buffer: ArrayBuffer): string {
 }
 
 async function imageFromFile(file: File): Promise<GeminiImagePart> {
-  if (file.size > 6 * 1024 * 1024) throw new Error("حجم الصورة يتجاوز 6 ميجابايت.");
-  const mimeType = file.type === "image/jpg" ? "image/jpeg" : file.type;
-  if (!["image/jpeg", "image/png", "image/webp"].includes(mimeType)) throw new Error("استخدم صورة JPG أو PNG أو WEBP.");
-  return { mimeType, data: toBase64(await file.arrayBuffer()) };
+  if (!["image/jpeg", "image/jpg", "image/png", "image/webp"].includes(file.type)) throw new Error("استخدم صورة JPG أو PNG أو WEBP.");
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, 1800 / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("تعذر تجهيز الصورة.");
+  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(value => value ? resolve(value) : reject(new Error("تعذر ضغط الصورة.")), "image/jpeg", 0.68));
+  canvas.width = 0; canvas.height = 0;
+  if (blob.size > 850 * 1024) throw new Error("الصورة كبيرة بعد الضغط؛ قصّها أو قلّل دقتها ثم أعد رفعها.");
+  return { mimeType: "image/jpeg", data: toBase64(await blob.arrayBuffer()) };
 }
 
 export async function ingestFiles(files: File[]): Promise<{ text: string; images: GeminiImagePart[] }> {
@@ -44,16 +54,17 @@ export async function ingestFiles(files: File[]): Promise<{ text: string; images
         if (++scannedPages > 3) throw new Error(`ملف PDF ${name} به أكثر من 3 صفحات مصورة؛ قسّمه إلى أجزاء أصغر.`);
         const viewport = page.getViewport({ scale: 1.0 });
         const canvas = document.createElement("canvas");
-        canvas.width = Math.ceil(viewport.width); canvas.height = Math.ceil(viewport.height);
+        canvas.width = Math.ceil(viewport.width);
+        canvas.height = Math.ceil(viewport.height);
         const context = canvas.getContext("2d");
         if (!context) throw new Error("تعذر تجهيز صفحة PDF المصورة.");
         await page.render({ canvasContext: context, viewport }).promise;
-        const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(value => value ? resolve(value) : reject(new Error("تعذر تحويل صفحة PDF إلى صورة.")), "image/jpeg", 0.8));
-        const data = toBase64(await blob.arrayBuffer());
-        if (data.length > 1_200_000) throw new Error(`الصفحة المصورة ${pageNo} كبيرة جداً.`);
-        images.push({ mimeType: "image/jpeg", data });
+        const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(value => value ? resolve(value) : reject(new Error("تعذر تحويل صفحة PDF إلى صورة.")), "image/jpeg", 0.68));
+        if (blob.size > 850 * 1024) throw new Error(`الصفحة المصورة ${pageNo} كبيرة جداً؛ قسّم الملف أو قلّل دقته.`);
+        images.push({ mimeType: "image/jpeg", data: toBase64(await blob.arrayBuffer()) });
         pages.push(`[الصفحة ${pageNo} مصورة ومرفقة لـ Gemini Vision]`);
-        canvas.width = 0; canvas.height = 0;
+        canvas.width = 0;
+        canvas.height = 0;
       }
       texts.push(`[محتوى PDF: ${name}]\n${pages.join("\n\n")}`);
     } else if (lower.endsWith(".doc")) {
@@ -62,6 +73,6 @@ export async function ingestFiles(files: File[]): Promise<{ text: string; images
       throw new Error(`نوع الملف غير مدعوم: ${name}. استخدم صورة أو PDF أو DOCX.`);
     }
   }
-  if (images.length > 12) throw new Error("الحد الأقصى 3 صور أو صفحات PDF مصورة في المهمة الواحدة.");
+  if (images.length > 3) throw new Error("الحد الأقصى 3 صور أو صفحات PDF مصورة في المهمة الواحدة.");
   return { text: texts.join("\n\n"), images };
 }
